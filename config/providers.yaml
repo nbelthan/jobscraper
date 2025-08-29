@@ -1,0 +1,60 @@
+# Job Provider Configurations
+# Each provider has its own configuration with API endpoints and rate limits
+
+greenhouse:
+  name: "Greenhouse"
+  url_template: "https://boards-api.greenhouse.io/v1/boards/{company}/jobs"
+  rate_limit_per_minute: 100
+  timeout_seconds: 30
+  requires_company_list: true
+
+lever:
+  name: "Lever"
+  url_template: "https://api.lever.co/v0/postings/{company}"
+  rate_limit_per_minute: 100
+  timeout_seconds: 30
+  requires_company_list: true
+
+ashby:
+  name: "Ashby"
+  url_template: "https://{company}.ashbyhq.com/api/posting.list"
+  rate_limit_per_minute: 60
+  timeout_seconds: 30
+  requires_company_list: true
+
+workable:
+  name: "Workable"
+  url_template: "https://apply.workable.com/api/v1/widget/accounts/{company}"
+  rate_limit_per_minute: 60
+  timeout_seconds: 30
+  requires_company_list: true
+
+recruitee:
+  name: "Recruitee"
+  url_template: "https://{company}.recruitee.com/api/offers"
+  rate_limit_per_minute: 60
+  timeout_seconds: 30
+  requires_company_list: true
+
+web3career:
+  name: "Web3Career"
+  url_template: "https://web3.career/api/v1/jobs"
+  rate_limit_per_minute: 60
+  timeout_seconds: 30
+  requires_company_list: false
+
+remoteok:
+  name: "RemoteOK"
+  url_template: "https://remoteok.io/api"
+  rate_limit_per_minute: 60
+  timeout_seconds: 30
+  requires_company_list: false
+
+getro:
+  name: "Getro"
+  url_template: "https://api.getro.com/v2/jobs/search"
+  rate_limit_per_minute: 60
+  timeout_seconds: 30
+  requires_company_list: false
+  headers:
+    Content-Type: "application/json"

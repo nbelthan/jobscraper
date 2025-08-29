@@ -1,0 +1,14 @@
+# Core dependencies
+httpx>=0.24.0
+pydantic>=2.0.0
+tenacity>=8.0.0
+pyyaml>=6.0
+
+# Development dependencies (optional)
+# Uncomment for development
+# pytest>=7.0.0
+# pytest-asyncio>=0.21.0
+# pytest-cov>=4.0.0
+# black>=23.0.0
+# ruff>=0.1.0
+# mypy>=1.0.0

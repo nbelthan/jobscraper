@@ -1,0 +1,187 @@
+"""
+Ashby ATS scraper implementation.
+"""
+from typing import List, Dict, Any, Optional
+import logging
+
+from ..base import BaseJobProvider
+from ...models import Job, RawJobData
+
+logger = logging.getLogger(__name__)
+
+
+class AshbyProvider(BaseJobProvider):
+    """
+    Ashby ATS job provider.
+    
+    Ashby is a modern all-in-one recruiting platform.
+    """
+
+    async def fetch_jobs(self, companies: Optional[List[str]] = None) -> List[RawJobData]:
+        """
+        Fetch jobs from Ashby API.
+        
+        Args:
+            companies: List of company identifiers for Ashby
+            
+        Returns:
+            List of raw job data
+        """
+        raw_jobs = []
+        
+        if not companies:
+            logger.warning("No companies provided for Ashby scraping")
+            return raw_jobs
+        
+        requests = []
+        for company in companies:
+            url = self.config.url_template.format(company=company)
+            requests.append({
+                "url": url,
+                "provider": self.provider_name,
+                "rate_limit": self.config.rate_limit_per_minute,
+                "headers": self.config.headers
+            })
+        
+        logger.info(f"Fetching jobs from {len(companies)} Ashby companies")
+        responses = await self.http_client.fetch_multiple(requests)
+        
+        for i, response in enumerate(responses):
+            company = companies[i]
+            if response:
+                # Ashby returns jobs in 'jobs' field
+                jobs_data = response.get('jobs', [])
+                
+                for job_data in jobs_data:
+                    raw_jobs.append(RawJobData(
+                        provider=self.provider_name,
+                        raw_data=job_data,
+                        company=company
+                    ))
+                    
+                logger.debug(f"Fetched {len(jobs_data)} jobs from {company}")
+            else:
+                logger.warning(f"No jobs found for company: {company}")
+        
+        return raw_jobs
+
+    def normalize_job(self, raw_job: Dict[str, Any], company: str) -> Optional[Job]:
+        """
+        Normalize Ashby job data to standard format.
+        
+        Args:
+            raw_job: Raw job data from Ashby API
+            company: Company identifier
+            
+        Returns:
+            Normalized Job object or None if normalization fails
+        """
+        try:
+            job_id = raw_job.get('id')
+            if not job_id:
+                return None
+                
+            title = self.clean_text(raw_job.get('title'))
+            if not title:
+                return None
+            
+            # Extract location
+            location = None
+            location_obj = raw_job.get('location')
+            if location_obj:
+                if isinstance(location_obj, dict):
+                    location_parts = []
+                    if location_obj.get('city'):
+                        location_parts.append(location_obj['city'])
+                    if location_obj.get('state'):
+                        location_parts.append(location_obj['state'])
+                    if location_obj.get('country'):
+                        location_parts.append(location_obj['country'])
+                    location = ', '.join(location_parts)
+                else:
+                    location = self.clean_text(str(location_obj))
+            
+            # Extract department
+            department = None
+            if 'department' in raw_job:
+                department = self.clean_text(raw_job['department'])
+            elif 'team' in raw_job:
+                department = self.clean_text(raw_job['team'])
+            
+            # Extract employment type
+            employment_type = raw_job.get('employmentType', '').lower()
+            job_type = None
+            if 'full' in employment_type:
+                job_type = 'full_time'
+            elif 'part' in employment_type:
+                job_type = 'part_time'
+            elif 'contract' in employment_type:
+                job_type = 'contract'
+            elif 'intern' in employment_type:
+                job_type = 'internship'
+            
+            # Determine remote policy
+            is_remote = raw_job.get('isRemote', False)
+            location_type = raw_job.get('locationType', '').lower()
+            
+            if is_remote or 'remote' in location_type:
+                remote_policy = 'remote'
+            elif 'hybrid' in location_type:
+                remote_policy = 'hybrid'
+            else:
+                remote_policy = self.determine_remote_policy(location, raw_job)
+            
+            # Build job URL
+            job_url = raw_job.get('applicationUrl') or raw_job.get('url')
+            if not job_url:
+                job_url = f"https://{company}.ashbyhq.com/jobs/{job_id}"
+            
+            # Parse posted date
+            posted_date = self.parse_date(
+                raw_job.get('publishedAt') or raw_job.get('createdAt')
+            )
+            
+            # Extract salary
+            salary_min = raw_job.get('salaryMin')
+            salary_max = raw_job.get('salaryMax')
+            currency = raw_job.get('salaryCurrency', 'USD')
+            
+            # Extract description
+            description = self.clean_text(raw_job.get('description'))
+            description_html = raw_job.get('descriptionHtml')
+            
+            # Extract metadata
+            metadata = {
+                'ashby_id': job_id,
+                'employment_type': raw_job.get('employmentType'),
+                'location_type': raw_job.get('locationType'),
+                'is_remote': is_remote
+            }
+            
+            job = Job(
+                id=self.generate_job_id(str(job_id)),
+                provider=self.provider_name,
+                company=company,
+                title=title,
+                department=department,
+                job_type=job_type,
+                location=location,
+                remote_policy=remote_policy,
+                description=description,
+                description_html=description_html,
+                salary_min=salary_min,
+                salary_max=salary_max,
+                salary_currency=currency,
+                url=job_url,
+                posted=posted_date,
+                metadata=metadata
+            )
+            
+            return job
+            
+        except Exception as e:
+            logger.error(
+                f"Failed to normalize Ashby job for {company}: {str(e)}", 
+                exc_info=True
+            )
+            return None
